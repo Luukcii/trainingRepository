@@ -241,7 +241,7 @@ export const block = pgTable(
 
 // ── Faction war ────────────────────────────────────────────────────────────────────────────────
 // The live record of the war. The Discord bot writes these; the war map reads them.
-// Kingdom and territory ids are the ones in the war site's src/content/war/map.ts (Luukcii/God).
+// Kingdom and territory ids are the ones in the war site's src/content/war/map.ts (Luukcii/HAFW).
 // The war's code lives there now; its tables stay here because this repo owns every migration.
 
 // One row per kingdom: its treasury and scores.
