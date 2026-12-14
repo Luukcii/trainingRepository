@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { ProjectReviews } from "@/components/reviews/ProjectReviews";
+import { ProjectSections } from "@/components/projects/ProjectSections";
 import { findProject, projects } from "@/content/projects";
 
 export function generateStaticParams() {
@@ -33,6 +34,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[slug
             Open {project.title} →
           </Link>
         )}
+        {project.sections && <ProjectSections sections={project.sections} />}
         <Suspense fallback={<p className="text-muted">Loading reviews…</p>}>
           <ProjectReviews slug={project.slug} />
         </Suspense>
