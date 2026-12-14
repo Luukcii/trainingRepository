@@ -4,9 +4,9 @@
 type Project = { slug: string; title: string; blurb: string; href?: string };
 
 export const projects: Project[] = [
-  { slug: "the-good-book", title: "The Good Book", blurb: "What it is, in one line." },
+  { slug: "the-good-book", title: "The Good Book", blurb: "" },
   { slug: "faction-war", title: "Faction War", blurb: "Samurai, Berserkrs and Crusaders fight for the Holy Alliance.", href: "https://faction-war-ha.vercel.app/war" },
-  { slug: "project-two", title: "Project two", blurb: "What it is, in one line." },
+  { slug: "questing-knights", title: "Questing Knights", blurb: "" },
   { slug: "project-three", title: "Project three", blurb: "What it is, in one line." },
 ];
 
