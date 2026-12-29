@@ -2,7 +2,7 @@
 // The first four are the tables Better Auth needs; rateLimit stores login-attempt counts.
 // invite holds Max's sign-up links. The rest hold what members do: posts, reviews, friends, messages, profiles, blocks.
 import { sql } from "drizzle-orm";
-import { pgTable, text, boolean, timestamp, integer, bigint, jsonb, index, uniqueIndex, check, customType } from "drizzle-orm/pg-core";
+import { pgTable, text, boolean, timestamp, integer, bigint, jsonb, index, uniqueIndex, primaryKey, check, customType } from "drizzle-orm/pg-core";
 
 // Raw bytes (for pictures). Sent to Postgres in its hex form, read back into a Buffer.
 const bytea = customType<{ data: Buffer; driverData: string | Uint8Array }>({
@@ -241,7 +241,7 @@ export const block = pgTable(
 
 // ── Faction war ────────────────────────────────────────────────────────────────────────────────
 // The live record of the war. The Discord bot writes these; the war map reads them.
-// Kingdom and territory ids are the ones in the war site's src/content/war/map.ts (Luukcii/HAFW).
+// Kingdom and territory ids are the ones in the war site's src/content/war/map.ts (Luukcii/FactionWar).
 // The war's code lives there now; its tables stay here because this repo owns every migration.
 
 // One row per kingdom: its treasury and scores.
@@ -311,6 +311,86 @@ export const warEvent = pgTable(
     secret: boolean("secret").notNull().default(false),
   },
   (t) => [index("war_event_at_idx").on(t.at)],
+);
+
+// The noble houses: every banner made for a kingdom (29 Dec, a draft Max is still shaping). Only api/banners.py
+// (Python) changes these. Houses last from war to war; "End the war" only takes their banners down.
+export const warBanner = pgTable(
+  "war_banner",
+  {
+    id: text("id").primaryKey(),
+    faction: text("faction").notNull(),
+    name: text("name").notNull(),
+    words: text("words").notNull().default(""),
+    design: jsonb("design").notNull(), // keys from content/war/banner-parts.ts, never a picture
+    status: text("status").notNull().default("waiting"),
+    territoryId: text("territory_id").unique().references(() => warTerritory.id, { onDelete: "set null" }), // where it flies, if anywhere
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }), // staff only: makers can hold secret titles
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("war_banner_faction_idx").on(t.faction, t.status),
+    uniqueIndex("war_banner_name_idx").on(t.faction, sql`lower(${t.name})`).where(sql`${t.status} <> 'refused'`),
+    check("war_banner_status", sql`${t.status} in ('waiting', 'approved', 'refused')`),
+  ],
+);
+
+// Players' own Gold and the betting pot (29 Dec). Only api/bets.py (Python) changes these; they are listed here so
+// "End the war" can empty them and so trainingRepository can make the migration.
+export const warWallet = pgTable(
+  "war_wallet",
+  {
+    userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+    gold: integer("gold").notNull().default(0),
+    paidDay: integer("paid_day").notNull().default(1), // the last war day whose 50 Gold was paid
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [check("war_wallet_gold", sql`${t.gold} >= 0`)],
+);
+
+// Every change to a wallet, with its reason: the receipt for each piece of Gold.
+export const warWalletEntry = pgTable(
+  "war_wallet_entry",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    amount: integer("amount").notNull(),
+    balance: integer("balance").notNull(),
+    reason: text("reason").notNull(),
+    at: timestamp("at").notNull().defaultNow(),
+  },
+  (t) => [index("war_wallet_entry_user_idx").on(t.userId, t.at)],
+);
+
+// One bet per player per game.
+export const warBet = pgTable(
+  "war_bet",
+  {
+    movementId: text("movement_id").notNull().references(() => warMovement.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    side: text("side").notNull(),
+    amount: integer("amount").notNull(),
+    paid: integer("paid").notNull().default(0),
+    at: timestamp("at").notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.movementId, t.userId] }),
+    check("war_bet_side", sql`${t.side} in ('attacker', 'defender')`),
+    check("war_bet_amount", sql`${t.amount} between 1 and 250`),
+  ],
+);
+
+// A paid-out pot. The row is the receipt that stops a game paying twice.
+export const warBetPot = pgTable(
+  "war_bet_pot",
+  {
+    movementId: text("movement_id").primaryKey().references(() => warMovement.id, { onDelete: "cascade" }),
+    winner: text("winner").notNull(),
+    pot: integer("pot").notNull().default(0),
+    storeCut: integer("store_cut").notNull().default(0),
+    settledAt: timestamp("settled_at").notNull().defaultNow(),
+  },
+  (t) => [check("war_bet_pot_winner", sql`${t.winner} in ('attacker', 'defender', 'none')`)],
 );
 
 // Small settings, like the current war day.
