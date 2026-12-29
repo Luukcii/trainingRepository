@@ -1,5 +1,5 @@
 {
-  "id": "f3701fde-33df-43e6-b9b4-5cf472aae8a9",
+  "id": "2d9821f3-fce3-44fb-a795-060ac0c5b3ae",
   "prevId": "3479fcc5-518c-4739-bde9-ab029170e36b",
   "version": "7",
   "dialect": "postgresql",
@@ -2388,6 +2388,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "area": {
+          "name": "area",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
         "caught": {
           "name": "caught",
           "type": "text[]",
@@ -2491,7 +2498,7 @@
       "checkConstraints": {
         "war_trick_kind": {
           "name": "war_trick_kind",
-          "value": "\"war_trick\".\"kind\" in ('void', 'beast', 'plague', 'toll', 'loki', 'aegis', 'wrath', 'ward', 'sabotage', 'smuggling')"
+          "value": "\"war_trick\".\"kind\" in ('void', 'beast', 'plague', 'toll', 'loki', 'aegis', 'wrath', 'ward', 'sabotage', 'smuggling', 'watchtower')"
         },
         "war_trick_target": {
           "name": "war_trick_target",

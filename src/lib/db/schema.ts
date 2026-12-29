@@ -342,12 +342,13 @@ export const warTrick = pgTable(
   {
     id: text("id").primaryKey(), // made by the page: a double tap sends the same one, so it is paid once
     kind: text("kind").notNull(),
-    faction: text("faction").notNull(), // who bought it: secret to everyone but them and staff
+    faction: text("faction").notNull(), // who bought it (or 'mercenaries'): secret to everyone but them and staff
     territoryId: text("territory_id").references(() => warTerritory.id, { onDelete: "cascade" }),
     movementId: text("movement_id").references(() => warMovement.id, { onDelete: "cascade" }),
     detail: text("detail").notNull().default(""),
     tier: text("tier"), // the territory's tier when it was cast
     gold: integer("gold").notNull(),
+    area: text("area").array().notNull().default([]), // Loki's Shroud: every territory it covers
     caught: text("caught").array().notNull().default([]), // Envoys it has already slowed
     createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
     startsAt: timestamp("starts_at").notNull().default(sql`localtimestamp`),
@@ -355,7 +356,7 @@ export const warTrick = pgTable(
   },
   (t) => [
     index("war_trick_place_idx").on(t.territoryId, t.kind, t.endsAt),
-    check("war_trick_kind", sql`${t.kind} in ('void', 'beast', 'plague', 'toll', 'loki', 'aegis', 'wrath', 'ward', 'sabotage', 'smuggling')`),
+    check("war_trick_kind", sql`${t.kind} in ('void', 'beast', 'plague', 'toll', 'loki', 'aegis', 'wrath', 'ward', 'sabotage', 'smuggling', 'watchtower')`),
     check("war_trick_target", sql`num_nonnulls(${t.territoryId}, ${t.movementId}) = 1`),
   ],
 );

@@ -7,11 +7,12 @@ CREATE TABLE "war_trick" (
 	"detail" text DEFAULT '' NOT NULL,
 	"tier" text,
 	"gold" integer NOT NULL,
+	"area" text[] DEFAULT '{}' NOT NULL,
 	"caught" text[] DEFAULT '{}' NOT NULL,
 	"created_by" text,
 	"starts_at" timestamp DEFAULT localtimestamp NOT NULL,
 	"ends_at" timestamp NOT NULL,
-	CONSTRAINT "war_trick_kind" CHECK ("war_trick"."kind" in ('void', 'beast', 'plague', 'toll', 'loki', 'aegis', 'wrath', 'ward', 'sabotage', 'smuggling')),
+	CONSTRAINT "war_trick_kind" CHECK ("war_trick"."kind" in ('void', 'beast', 'plague', 'toll', 'loki', 'aegis', 'wrath', 'ward', 'sabotage', 'smuggling', 'watchtower')),
 	CONSTRAINT "war_trick_target" CHECK (num_nonnulls("war_trick"."territory_id", "war_trick"."movement_id") = 1)
 );
 --> statement-breakpoint
