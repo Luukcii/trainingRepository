@@ -335,6 +335,31 @@ export const warBanner = pgTable(
   ],
 );
 
+// Vaelith's dirty tricks: obstacles, Smuggling, Sabotage and the Store's Ward. Only api/tricks.py (Python) changes
+// these. Each row belongs to a territory or an Envoy, so "End the war" clears them by itself.
+export const warTrick = pgTable(
+  "war_trick",
+  {
+    id: text("id").primaryKey(), // made by the page: a double tap sends the same one, so it is paid once
+    kind: text("kind").notNull(),
+    faction: text("faction").notNull(), // who bought it: secret to everyone but them and staff
+    territoryId: text("territory_id").references(() => warTerritory.id, { onDelete: "cascade" }),
+    movementId: text("movement_id").references(() => warMovement.id, { onDelete: "cascade" }),
+    detail: text("detail").notNull().default(""),
+    tier: text("tier"), // the territory's tier when it was cast
+    gold: integer("gold").notNull(),
+    caught: text("caught").array().notNull().default([]), // Envoys it has already slowed
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    startsAt: timestamp("starts_at").notNull().default(sql`localtimestamp`),
+    endsAt: timestamp("ends_at").notNull(),
+  },
+  (t) => [
+    index("war_trick_place_idx").on(t.territoryId, t.kind, t.endsAt),
+    check("war_trick_kind", sql`${t.kind} in ('void', 'beast', 'plague', 'toll', 'loki', 'aegis', 'wrath', 'ward', 'sabotage', 'smuggling')`),
+    check("war_trick_target", sql`num_nonnulls(${t.territoryId}, ${t.movementId}) = 1`),
+  ],
+);
+
 // Players' own Gold and the betting pot (29 Dec). Only api/bets.py (Python) changes these; they are listed here so
 // "End the war" can empty them and so trainingRepository can make the migration.
 export const warWallet = pgTable(
