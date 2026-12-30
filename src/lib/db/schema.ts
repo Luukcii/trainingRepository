@@ -432,7 +432,7 @@ export const warBet = pgTable(
   (t) => [
     primaryKey({ columns: [t.movementId, t.userId] }),
     check("war_bet_side", sql`${t.side} in ('attacker', 'defender')`),
-    check("war_bet_amount", sql`${t.amount} between 1 and 250`),
+    check("war_bet_amount", sql`${t.amount} between 1 and 500`),
   ],
 );
 
