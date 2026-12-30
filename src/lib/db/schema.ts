@@ -2,7 +2,7 @@
 // The first four are the tables Better Auth needs; rateLimit stores login-attempt counts.
 // invite holds Max's sign-up links. The rest hold what members do: posts, reviews, friends, messages, profiles, blocks.
 import { sql } from "drizzle-orm";
-import { pgTable, text, boolean, timestamp, integer, bigint, jsonb, index, uniqueIndex, primaryKey, check, customType } from "drizzle-orm/pg-core";
+import { pgTable, text, boolean, timestamp, integer, bigint, doublePrecision, jsonb, index, uniqueIndex, primaryKey, check, customType } from "drizzle-orm/pg-core";
 
 // Raw bytes (for pictures). Sent to Postgres in its hex form, read back into a Buffer.
 const bytea = customType<{ data: Buffer; driverData: string | Uint8Array }>({
@@ -25,9 +25,25 @@ export const user = pgTable("user", {
   discordId: text("discord_id").unique(), // proven by the bot: the person who ran /war join
   warFaction: text("war_faction"), // "svaroth" | "kogahara" | "valdyruus", chosen once; null until chosen
   warTitle: text("war_title"), // staff position shown on /war/staff (keys in the war site's content/war/titles.ts); set by the admin only
+  twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false), // a code from their phone is needed to log in (Better Auth's twoFactor plugin)
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
+
+// Two-factor login: the secret an authenticator app shares with us, and the backup codes. Both encrypted.
+export const twoFactor = pgTable(
+  "two_factor",
+  {
+    id: text("id").primaryKey(),
+    secret: text("secret").notNull(),
+    backupCodes: text("backup_codes").notNull(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    verified: boolean("verified").notNull().default(true),
+    failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+    lockedUntil: timestamp("locked_until"),
+  },
+  (t) => [index("two_factor_user_idx").on(t.userId), index("two_factor_secret_idx").on(t.secret)],
+);
 
 export const session = pgTable("session", {
   id: text("id").primaryKey(),
@@ -268,9 +284,18 @@ export const warTerritory = pgTable(
     troops: integer("troops").notNull().default(0),
     buildings: jsonb("buildings").$type<string[]>().notNull().default([]),
     obstacles: jsonb("obstacles").$type<string[]>().notNull().default([]),
+    // The territory's own purse (30 Dec). A capital keeps its Gold in its kingdom's treasury, war_faction.gold, instead.
+    gold: bigint("gold", { mode: "number" }).notNull().default(0),
+    debt: integer("debt").notNull().default(0), // upkeep it owes; it makes half until this is paid
+    paidDay: integer("paid_day").notNull().default(1), // the last war day whose income it got
+    holderId: text("holder_id").references(() => user.id, { onDelete: "set null" }), // the player who runs it
+    sites: jsonb("sites").$type<string[]>(), // resource sites; null = staff haven't written them down yet
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
-  (t) => [check("war_territory_tier", sql`${t.tier} in ('town-hall', 'castle', 'fortress')`)],
+  (t) => [
+    check("war_territory_tier", sql`${t.tier} in ('town-hall', 'castle', 'fortress')`),
+    check("war_territory_gold", sql`${t.gold} >= 0 and ${t.debt} >= 0`),
+  ],
 );
 
 // Envoys, Attacks, ambushes and raids. "secret" ones never reach the public map.
@@ -369,9 +394,12 @@ export const warWallet = pgTable(
     userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
     gold: integer("gold").notNull().default(0),
     paidDay: integer("paid_day").notNull().default(1), // the last war day whose 50 Gold was paid
+    faith: integer("faith").notNull().default(0), // Faith this player earned and still holds; it also counts in their kingdom's total
+    reputation: integer("reputation").notNull().default(0), // Mercenaries
+    bestReputation: integer("best_reputation").notNull().default(0), // a rank, once reached, is kept
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
-  (t) => [check("war_wallet_gold", sql`${t.gold} >= 0`)],
+  (t) => [check("war_wallet_gold", sql`${t.gold} >= 0`), check("war_wallet_faith", sql`${t.faith} >= 0 and ${t.reputation} >= 0`)],
 );
 
 // Every change to a wallet, with its reason: the receipt for each piece of Gold.
@@ -536,3 +564,116 @@ export const warJoinToken = pgTable(
 
 // Profile walls and songs live in their own file.
 export * from "./social-schema";
+
+// ── The Store, the rest of the Black Market and the Faith shop (30 Dec) ───────────────────────────
+// Only api/shop.py (Python) changes these, except that "End the war" empties them.
+
+// Everything bought that isn't a build. Staff finish the ones that need a person; "refunded" gives everything back.
+export const warOrder = pgTable(
+  "war_order",
+  {
+    id: text("id").primaryKey(), // made by the page: a double tap sends the same one, so it is paid once
+    shop: text("shop").notNull(),
+    kind: text("kind").notNull(),
+    faction: text("faction"), // the buyer's kingdom; null for a Mercenary
+    purse: text("purse").notNull(), // who paid: "treasury:<kingdom>", "land:<territory>" or "wallet:<user>"
+    gold: integer("gold").notNull().default(0),
+    faith: integer("faith").notNull().default(0),
+    troops: integer("troops").notNull().default(0),
+    territoryId: text("territory_id").references(() => warTerritory.id, { onDelete: "cascade" }),
+    movementId: text("movement_id").references(() => warMovement.id, { onDelete: "cascade" }),
+    targetId: text("target_id").references(() => user.id, { onDelete: "set null" }),
+    detail: text("detail").notNull().default(""), // in plain words, for people
+    data: jsonb("data").notNull().default({}), // the same, for the code
+    status: text("status").notNull().default("done"),
+    note: text("note").notNull().default(""), // the answer, or why it was refunded
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at").notNull().default(sql`localtimestamp`),
+    endsAt: timestamp("ends_at"),
+    closedAt: timestamp("closed_at"),
+  },
+  (t) => [
+    index("war_order_status_idx").on(t.status, t.createdAt),
+    index("war_order_kind_idx").on(t.kind, t.faction),
+    check("war_order_status", sql`${t.status} in ('asked', 'quoted', 'waiting', 'done', 'refunded')`),
+  ],
+);
+
+// Buildings going up. When the time is over, the next look at any shop page finishes them.
+export const warBuild = pgTable(
+  "war_build",
+  {
+    id: text("id").primaryKey(),
+    territoryId: text("territory_id").notNull().references(() => warTerritory.id, { onDelete: "cascade" }),
+    name: text("name").notNull(), // what will stand there
+    line: text("line").notNull(), // its name in the price list, which Wards and Sabotage use
+    purse: text("purse").notNull(),
+    faction: text("faction").notNull(),
+    gold: integer("gold").notNull(),
+    stone: integer("stone").notNull(),
+    lumber: integer("lumber").notNull(),
+    status: text("status").notNull().default("building"), // "waiting" = staff check the site first
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }),
+    startsAt: timestamp("starts_at").notNull().default(sql`localtimestamp`),
+    endsAt: timestamp("ends_at").notNull(),
+  },
+  (t) => [
+    index("war_build_place_idx").on(t.territoryId, t.status),
+    check("war_build_status", sql`${t.status} in ('waiting', 'building', 'done', 'cancelled')`),
+  ],
+);
+
+// Economic and Luxury goods, and where they are. holder: "land:<territory>" or "user:<player>".
+export const warGoods = pgTable(
+  "war_goods",
+  {
+    holder: text("holder").notNull(),
+    good: text("good").notNull(),
+    amount: integer("amount").notNull().default(0),
+    own: integer("own").notNull().default(0), // how many of them this kingdom made itself: only those count for the Trade victory
+  },
+  (t) => [primaryKey({ columns: [t.holder, t.good] }), check("war_goods_amount", sql`${t.amount} >= 0 and ${t.own} between 0 and ${t.amount}`)],
+);
+
+// The Black Market's own stock, which sets its hourly prices.
+export const warPrice = pgTable("war_price", {
+  good: text("good").primaryKey(),
+  stock: doublePrecision("stock").notNull(),
+  drift: doublePrecision("drift").notNull().default(0),
+  hour: timestamp("hour").notNull(),
+});
+
+// Big changes to the war's numbers wait here for a second staff member (30 Dec). Small ones leave a "solo" row, so many
+// small changes in one day can't add up to a big one. Only api/shop.py and api/bets.py write here.
+export const warApproval = pgTable(
+  "war_approval",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind").notNull(), // "stat" (a kingdom's number) or "pay" (a player's Gold)
+    stat: text("stat").notNull(),
+    amount: bigint("amount", { mode: "number" }).notNull(),
+    data: jsonb("data").notNull(),
+    summary: text("summary").notNull(),
+    askedBy: text("asked_by").notNull(), // a site user id, or a Discord id the site doesn't know
+    status: text("status").notNull(),
+    decidedBy: text("decided_by"),
+    createdAt: timestamp("created_at").notNull().default(sql`localtimestamp`),
+  },
+  (t) => [
+    index("war_approval_idx").on(t.status, t.createdAt),
+    check("war_approval_status", sql`${t.status} in ('solo', 'waiting', 'approved', 'refused')`),
+  ],
+);
+
+// Servers that pay so their people can join the war. Stripe keeps the cards; we keep only "paid until". Only api/passes.py
+// writes here. Lasts from war to war.
+export const warPass = pgTable("war_pass", {
+  guildId: text("guild_id").primaryKey(), // the Discord server
+  guildName: text("guild_name").notNull(),
+  ownerId: text("owner_id").references(() => user.id, { onDelete: "set null" }),
+  customer: text("customer"),
+  subscription: text("subscription").unique(),
+  status: text("status").notNull().default("none"),
+  paidUntil: timestamp("paid_until"),
+  updatedAt: timestamp("updated_at").notNull().default(sql`localtimestamp`),
+});

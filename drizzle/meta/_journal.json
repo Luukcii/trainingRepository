@@ -127,6 +127,13 @@
       "when": 1798597722197,
       "tag": "0017_war_bounties",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798632847638,
+      "tag": "0018_war_store",
+      "breakpoints": true
     }
   ]
 }
