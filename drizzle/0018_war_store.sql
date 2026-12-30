@@ -92,6 +92,8 @@ CREATE TABLE "war_price" (
 --> statement-breakpoint
 ALTER TABLE "user" ADD COLUMN "two_factor_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
 ALTER TABLE "war_territory" ADD COLUMN "gold" bigint DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "war_territory" ADD COLUMN "stone" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "war_territory" ADD COLUMN "lumber" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "war_territory" ADD COLUMN "debt" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "war_territory" ADD COLUMN "paid_day" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
 ALTER TABLE "war_territory" ADD COLUMN "holder_id" text;--> statement-breakpoint
@@ -114,5 +116,5 @@ CREATE INDEX "war_build_place_idx" ON "war_build" USING btree ("territory_id","s
 CREATE INDEX "war_order_status_idx" ON "war_order" USING btree ("status","created_at");--> statement-breakpoint
 CREATE INDEX "war_order_kind_idx" ON "war_order" USING btree ("kind","faction");--> statement-breakpoint
 ALTER TABLE "war_territory" ADD CONSTRAINT "war_territory_holder_id_user_id_fk" FOREIGN KEY ("holder_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "war_territory" ADD CONSTRAINT "war_territory_gold" CHECK ("war_territory"."gold" >= 0 and "war_territory"."debt" >= 0);--> statement-breakpoint
+ALTER TABLE "war_territory" ADD CONSTRAINT "war_territory_gold" CHECK ("war_territory"."gold" >= 0 and "war_territory"."debt" >= 0 and "war_territory"."stone" >= 0 and "war_territory"."lumber" >= 0);--> statement-breakpoint
 ALTER TABLE "war_wallet" ADD CONSTRAINT "war_wallet_faith" CHECK ("war_wallet"."faith" >= 0 and "war_wallet"."reputation" >= 0);

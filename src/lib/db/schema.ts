@@ -286,6 +286,8 @@ export const warTerritory = pgTable(
     obstacles: jsonb("obstacles").$type<string[]>().notNull().default([]),
     // The territory's own purse (30 Dec). A capital keeps its Gold in its kingdom's treasury, war_faction.gold, instead.
     gold: bigint("gold", { mode: "number" }).notNull().default(0),
+    stone: integer("stone").notNull().default(0), // each territory's own pile too; a capital's is in war_faction
+    lumber: integer("lumber").notNull().default(0),
     debt: integer("debt").notNull().default(0), // upkeep it owes; it makes half until this is paid
     paidDay: integer("paid_day").notNull().default(1), // the last war day whose income it got
     holderId: text("holder_id").references(() => user.id, { onDelete: "set null" }), // the player who runs it
@@ -294,7 +296,7 @@ export const warTerritory = pgTable(
   },
   (t) => [
     check("war_territory_tier", sql`${t.tier} in ('town-hall', 'castle', 'fortress')`),
-    check("war_territory_gold", sql`${t.gold} >= 0 and ${t.debt} >= 0`),
+    check("war_territory_gold", sql`${t.gold} >= 0 and ${t.debt} >= 0 and ${t.stone} >= 0 and ${t.lumber} >= 0`),
   ],
 );
 

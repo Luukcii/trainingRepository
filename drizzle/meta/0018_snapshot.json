@@ -1,5 +1,5 @@
 {
-  "id": "5f7f8d31-4020-4d9e-8268-28ef1164d3d5",
+  "id": "55932f04-4dd7-495f-bd04-2df0be553d10",
   "prevId": "e9f972a4-9cb8-4c12-b479-ec4e5a67f17a",
   "version": "7",
   "dialect": "postgresql",
@@ -3390,6 +3390,20 @@
           "notNull": true,
           "default": 0
         },
+        "stone": {
+          "name": "stone",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "lumber": {
+          "name": "lumber",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "debt": {
           "name": "debt",
           "type": "integer",
@@ -3450,7 +3464,7 @@
         },
         "war_territory_gold": {
           "name": "war_territory_gold",
-          "value": "\"war_territory\".\"gold\" >= 0 and \"war_territory\".\"debt\" >= 0"
+          "value": "\"war_territory\".\"gold\" >= 0 and \"war_territory\".\"debt\" >= 0 and \"war_territory\".\"stone\" >= 0 and \"war_territory\".\"lumber\" >= 0"
         }
       },
       "isRLSEnabled": false
