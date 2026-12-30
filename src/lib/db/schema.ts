@@ -419,6 +419,53 @@ export const warBetPot = pgTable(
   (t) => [check("war_bet_pot_winner", sql`${t.winner} in ('attacker', 'defender', 'none')`)],
 );
 
+// The Bounty Board: Gold on a player's head, for a job written out by whoever posts it. The Gold leaves the poster the
+// moment it goes up and waits here. All the rules are in the war site's api/bounties.py.
+export const warBounty = pgTable(
+  "war_bounty",
+  {
+    id: text("id").primaryKey(), // made by the form, so a double tap posts once
+    targetId: text("target_id").references(() => user.id, { onDelete: "set null" }), // the row outlives the account, so the Gold can still go back
+    targetName: text("target_name").notNull(),
+    job: text("job").notNull(),
+    reward: integer("reward").notNull(),
+    faction: text("faction"), // the poster's kingdom, for its Trade victory; null = a Mercenary
+    paidBy: text("paid_by").notNull(), // own = the poster's wallet, kingdom = that kingdom's treasury
+    createdBy: text("created_by").references(() => user.id, { onDelete: "set null" }), // staff only: never shown to players
+    status: text("status").notNull().default("open"),
+    fee: integer("fee").notNull().default(0), // what the Black Market kept
+    note: text("note").notNull().default(""), // why staff voided it
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    closedAt: timestamp("closed_at"),
+  },
+  (t) => [
+    check("war_bounty_reward", sql`${t.reward} >= 100`),
+    check("war_bounty_status", sql`${t.status} in ('open', 'paid', 'void')`),
+    check("war_bounty_paid_by", sql`${t.paidBy} = 'own' or (${t.paidBy} = 'kingdom' and ${t.faction} is not null)`),
+    index("war_bounty_status_idx").on(t.status, t.createdAt),
+  ],
+);
+
+// Someone says they did the job. Many can wait at once; the first one staff approve takes it all.
+export const warBountyClaim = pgTable(
+  "war_bounty_claim",
+  {
+    id: text("id").primaryKey(),
+    bountyId: text("bounty_id").notNull().references(() => warBounty.id, { onDelete: "cascade" }),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    proof: text("proof").notNull(),
+    link: text("link").notNull().default(""), // a screenshot or clip, https only
+    status: text("status").notNull().default("waiting"), // missed = someone else was first, or it was voided
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("war_bounty_claim_status", sql`${t.status} in ('waiting', 'approved', 'refused', 'missed')`),
+    uniqueIndex("war_bounty_claim_waiting_idx").on(t.bountyId, t.userId).where(sql`${t.status} = 'waiting'`),
+    uniqueIndex("war_bounty_claim_approved_idx").on(t.bountyId).where(sql`${t.status} = 'approved'`), // one winner, whatever happens
+    index("war_bounty_claim_user_idx").on(t.userId),
+  ],
+);
+
 // Small settings, like the current war day.
 export const warSetting = pgTable("war_setting", {
   key: text("key").primaryKey(),

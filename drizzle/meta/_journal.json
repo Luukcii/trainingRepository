@@ -120,6 +120,13 @@
       "when": 1798571248227,
       "tag": "0016_war_tricks",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798597722197,
+      "tag": "0017_war_bounties",
+      "breakpoints": true
     }
   ]
 }
