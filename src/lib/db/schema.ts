@@ -388,6 +388,19 @@ export const warTrick = pgTable(
   ],
 );
 
+// World events (30 Dec): one row for each war day's roll, "none" too, so nobody can roll again. Only api/_world.py changes these.
+// The kinds, and what each does, are in api/world.json.
+export const warWorld = pgTable("war_world", {
+  day: integer("day").primaryKey(),
+  kind: text("kind").notNull(),
+  territoryId: text("territory_id"), // empty when it's everywhere
+  startsAt: timestamp("starts_at").notNull(),
+  endsAt: timestamp("ends_at").notNull(), // while it's open: the earliest it can end
+  open: boolean("open").notNull().default(false), // a flood whose end nobody knows yet
+  wetUntil: timestamp("wet_until"),
+  triedAt: timestamp("tried_at"),
+});
+
 // Players' own Gold and the betting pot (29 Dec). Only api/bets.py (Python) changes these; they are listed here so
 // "End the war" can empty them and so trainingRepository can make the migration.
 export const warWallet = pgTable(
